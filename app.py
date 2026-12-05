@@ -1,23 +1,19 @@
 import streamlit as st
 
-# 1. Настройка страницы
 st.set_page_config(
     page_title="Калькулятор пропусков | КазГАСА",
     page_icon="🏛️",
     layout="centered",
 )
 
-# 2. Кастомные стили (CSS) для современного вида
 st.markdown(
     """
     <style>
-    /* Убираем лишний верхний отступ */
     .block-container {
         padding-top: 2rem;
         padding-bottom: 2.5rem;
         max-width: 720px;
     }
-    /* Шапка-баннер */
     .hero-card {
         background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #0284c7 100%);
         padding: 1.75rem 1.5rem;
@@ -29,7 +25,6 @@ st.markdown(
     .hero-badge {
         display: inline-block;
         background: rgba(255, 255, 255, 0.16);
-        backdrop-filter: blur(6px);
         padding: 4px 12px;
         border-radius: 999px;
         font-size: 0.78rem;
@@ -51,7 +46,6 @@ st.markdown(
         margin: 0;
         line-height: 1.45;
     }
-    /* Карточки метрик */
     div[data-testid="stMetric"] {
         background-color: #f8fafc;
         border: 1px solid #e2e8f0;
@@ -67,14 +61,12 @@ st.markdown(
         font-weight: 700;
         color: #0f172a;
     }
-    /* Кнопка */
     div.stFormSubmitButton > button {
         border-radius: 10px;
         font-weight: 600;
         padding: 0.6rem 1rem;
         font-size: 1rem;
     }
-    /* Подвал */
     .footer-note {
         text-align: center;
         color: #94a3b8;
@@ -87,15 +79,14 @@ st.markdown(
 )
 
 
-def fmt_num(value: float) -> str:
+def fmt_num(value):
     return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
-def fmt_money(value: int | float) -> str:
+def fmt_money(value):
     return f"{int(round(value)):,}".replace(",", " ") + " ₸"
 
 
-# 3. Красивая шапка приложения
 st.markdown(
     """
     <div class="hero-card">
@@ -109,7 +100,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 4. Форма ввода параметров
 with st.form("kazgasa_attendance_form"):
     st.markdown("##### 📋 Параметры дисциплины")
 
@@ -156,7 +146,6 @@ with st.form("kazgasa_attendance_form"):
         use_container_width=True,
     )
 
-# 5. Блок результатов
 if submitted:
     if credits <= 0 or missed_hours < 0 or credit_cost < 0:
         st.error("Ошибка ввода: количество кредитов должно быть больше 0, а часы и цена не могут быть отрицательными.")
@@ -168,7 +157,6 @@ if submitted:
                 f"Ошибка ввода: пропущено часов ({missed_hours} ч.) больше, чем общее количество часов по предмету ({total_hours} ч.)."
             )
         else:
-            # Расчёт по формулам
             limit_hours = total_hours * 0.25
             absence_percent = (missed_hours / total_hours) * 100
             diff_hours = limit_hours - missed_hours
@@ -179,7 +167,6 @@ if submitted:
             with st.container(border=True):
                 st.markdown(f"#### 📊 Результат проверки: `{display_subject}`")
 
-                # Цветовая плашка статуса в самом верху карточки результата
                 if absence_percent <= 20:
                     st.success("✅ **Статус: Безопасная зона** — допуск к экзаменационной сессии в норме.")
                 elif absence_percent <= 25:
@@ -190,7 +177,6 @@ if submitted:
                         f"Возможный Retake / летний семестр: **{fmt_money(retake_cost)}**."
                     )
 
-                # Визуальный прогресс-бар заполнения лимита (25% = 100% шкалы лимита)
                 limit_usage_ratio = min(missed_hours / limit_hours, 1.0) if limit_hours > 0 else 1.0
                 st.caption(
                     f"Использовано **{fmt_num(missed_hours)} ч.** из **{fmt_num(limit_hours)} ч.** допустимого лимита "
@@ -200,8 +186,43 @@ if submitted:
 
                 st.write("")
 
-                # 4 аккуратные карточки метрик в 2 ряда
                 m1, m2 = st.columns(2)
                 m1.metric(
                     label="Всего часов за семестр (15 нед.)",
                     value=f"{total_hours} ч.",
+                    help=f"{credits} кр. × 15 нед.",
+                )
+                m2.metric(
+                    label="Допустимый лимит пропусков (25%)",
+                    value=f"{fmt_num(limit_hours)} ч.",
+                    help="Максимум часов «нб» до недопуска",
+                )
+
+                m3, m4 = st.columns(2)
+                if diff_hours >= 0:
+                    m3.metric(
+                        label="Осталось безопасных часов",
+                        value=f"{fmt_num(diff_hours)} ч.",
+                        delta=f"Текущий процент: {fmt_num(absence_percent)}%",
+                        delta_color="normal",
+                    )
+                else:
+                    over_hours = abs(diff_hours)
+                    m3.metric(
+                        label="Осталось безопасных часов",
+                        value="0 ч.",
+                        delta=f"Превышение на {fmt_num(over_hours)} ч.",
+                        delta_color="inverse",
+                    )
+
+                m4.metric(
+                    label="Финансовый риск (Retake)",
+                    value=fmt_money(retake_cost),
+                    delta=f"{credits} кр. × {fmt_money(credit_cost)}",
+                    delta_color="off",
+                )
+
+st.markdown(
+    '<div class="footer-note">КазГАСА • Учебный инструмент расчёта академических пропусков (1 кредит = 15 ч., порог = 25%)</div>',
+    unsafe_allow_html=True,
+)
