@@ -6,9 +6,11 @@ st.set_page_config(
     layout="centered",
 )
 
-# Инициализация хранилища дисциплин семестра
+# Инициализация хранилища дисциплин семестра и счётчика порядковых номеров
 if "semester_subjects" not in st.session_state:
     st.session_state.semester_subjects = []
+if "subject_counter" not in st.session_state:
+    st.session_state.subject_counter = 1
 
 st.markdown(
     """
@@ -16,7 +18,7 @@ st.markdown(
     .block-container {
         padding-top: 2rem;
         padding-bottom: 2.5rem;
-        max-width: 760px;
+        max-width: 780px;
     }
     .hero-card {
         background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #0284c7 100%);
@@ -118,6 +120,14 @@ def calc_subject_stats(credits, missed_hours, credit_cost):
     }
 
 
+def sort_semester_subjects():
+    """Сортирует дисциплины семестра по убыванию процента пропусков."""
+    st.session_state.semester_subjects.sort(
+        key=lambda item: (item["missed_hours"] / (item["credits"] * 15)) * 100,
+        reverse=True,
+    )
+
+
 st.markdown(
     """
     <div class="hero-card">
@@ -137,7 +147,7 @@ with st.form("kazgasa_attendance_form"):
 
     subject_name = st.text_input(
         "Название дисциплины",
-        placeholder="Например: Строительная механика, Инженерная графика, Архитектура...",
+        placeholder="Оставьте пустым для автоимени (Дисциплина #1) или введите название...",
     )
 
     col1, col2, col3 = st.columns(3)
@@ -197,20 +207,15 @@ if submitted or save_submitted:
                 f"Ошибка ввода: пропущено часов ({missed_hours} ч.) больше, чем общее количество часов по предмету ({total_hours} ч.)."
             )
         else:
-            display_subject = subject_name.strip() if subject_name.strip() else f"Дисциплина #{len(st.session_state.semester_subjects) + 1}"
+            raw_name = subject_name.strip()
+            if raw_name:
+                display_subject = raw_name
+            else:
+                display_subject = f"Дисциплина #{st.session_state.subject_counter}"
 
             # Сохранение или обновление дисциплины в таблице семестра
             if save_submitted:
-                updated_existing = False
-                for item in st.session_state.semester_subjects:
-                    if item["name"].lower() == display_subject.lower():
-                        item["credits"] = int(credits)
-                        item["missed_hours"] = int(missed_hours)
-                        item["credit_cost"] = int(credit_cost)
-                        updated_existing = True
-                        break
-
-                if not updated_existing:
+                if not raw_name:
                     st.session_state.semester_subjects.append(
                         {
                             "name": display_subject,
@@ -219,7 +224,30 @@ if submitted or save_submitted:
                             "credit_cost": int(credit_cost),
                         }
                     )
-                st.toast(f"Дисциплина «{display_subject}» сохранена в таблицу семестра!", icon="✅")
+                    st.session_state.subject_counter += 1
+                else:
+                    updated_existing = False
+                    for item in st.session_state.semester_subjects:
+                        if item["name"].lower() == display_subject.lower():
+                            item["credits"] = int(credits)
+                            item["missed_hours"] = int(missed_hours)
+                            item["credit_cost"] = int(credit_cost)
+                            updated_existing = True
+                            break
+
+                    if not updated_existing:
+                        st.session_state.semester_subjects.append(
+                            {
+                                "name": display_subject,
+                                "credits": int(credits),
+                                "missed_hours": int(missed_hours),
+                                "credit_cost": int(credit_cost),
+                            }
+                        )
+                        st.session_state.subject_counter += 1
+
+                sort_semester_subjects()
+                st.toast(f"Дисциплина «{display_subject}» сохранена и отсортирована по риску!", icon="✅")
 
             stats = calc_subject_stats(credits, missed_hours, credit_cost)
 
@@ -284,16 +312,14 @@ if submitted or save_submitted:
 # Сводная интерактивная таблица семестра
 st.write("")
 with st.container(border=True):
-    header_col, clear_col = st.columns([3, 1], vertical_alignment="center")
-    header_col.markdown("#### 🗂️ Дисциплины семестра (трекер пропусков)")
+    st.markdown("#### 🗂️ Дисциплины семестра (трекер пропусков)")
+    st.caption("Отсортировано по убыванию процента пропусков — наиболее критичные предметы сверху")
 
     if st.session_state.semester_subjects:
-        if clear_col.button("Очистить всё", use_container_width=True):
-            st.session_state.semester_subjects = []
-            st.rerun()
+        sort_semester_subjects()
 
         # Шапка таблицы
-        h1, h2, h3, h4, h5 = st.columns([2.2, 1.3, 1.7, 1.4, 1.1])
+        h1, h2, h3, h4, h5 = st.columns([2.1, 1.3, 1.6, 1.3, 1.3])
         h1.caption("**Дисциплина**")
         h2.caption("**Пропуски**")
         h3.caption("**Статус**")
@@ -312,15 +338,15 @@ with st.container(border=True):
                 at_risk_retake_sum += s["retake_cost"]
                 at_risk_count += 1
 
-            c1, c2, c3, c4, c5 = st.columns([2.2, 1.3, 1.7, 1.4, 1.1], vertical_alignment="center")
+            c1, c2, c3, c4, c5 = st.columns([2.1, 1.3, 1.6, 1.3, 1.3], vertical_alignment="center")
 
             c1.markdown(f"**{subj['name']}**  \n`{subj['credits']} кр. • лимит {fmt_num(s['limit_hours'])} ч.`")
             c2.markdown(f"**{subj['missed_hours']} / {s['total_hours']} ч.**  \n({fmt_num(s['absence_percent'])}%)")
             c3.markdown(f"**{s['status_label']}**")
             c4.markdown(f"**{fmt_money(s['retake_cost'])}**")
 
-            # Кнопка +1 ч. (1 пара) и кнопка удаления строки
-            b_plus, b_del = c5.columns([1.4, 1])
+            # Кнопка +1 ч. (1 пара) и кнопка 🗑️ для удаления конкретной строки
+            b_plus, b_del = c5.columns([1.3, 1])
             can_add = subj["missed_hours"] < s["total_hours"]
             if b_plus.button(
                 "+1 ч.",
@@ -330,9 +356,15 @@ with st.container(border=True):
                 use_container_width=True,
             ):
                 st.session_state.semester_subjects[idx]["missed_hours"] += 1
+                sort_semester_subjects()
                 st.rerun()
 
-            if b_del.button("✕", key=f"del_{idx}", help="Удалить дисциплину из списка"):
+            if b_del.button(
+                "🗑️",
+                key=f"del_{idx}",
+                help=f"Удалить «{subj['name']}» из списка",
+                use_container_width=True,
+            ):
                 st.session_state.semester_subjects.pop(idx)
                 st.rerun()
 
@@ -351,6 +383,13 @@ with st.container(border=True):
             delta=f"Предметов в красной зоне: {at_risk_count}" if at_risk_count > 0 else "Все предметы в допуске",
             delta_color="inverse" if at_risk_count > 0 else "normal",
         )
+
+        st.write("")
+        # Кнопка «Очистить все предметы» внизу списка
+        if st.button("🗑️ Очистить все предметы", use_container_width=True):
+            st.session_state.semester_subjects = []
+            st.session_state.subject_counter = 1
+            st.rerun()
     else:
         st.info(
             "Список семестра пока пуст. Введите параметры дисциплины выше и нажмите **«➕ Рассчитать и добавить в семестр»**, "
