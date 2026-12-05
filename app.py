@@ -47,19 +47,18 @@ st.markdown(
         line-height: 1.45;
     }
     div[data-testid="stMetric"] {
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background-color: rgba(148, 163, 184, 0.12);
+        border: 1px solid rgba(148, 163, 184, 0.25);
         padding: 12px 14px;
         border-radius: 12px;
     }
     div[data-testid="stMetricLabel"] {
         font-size: 0.82rem;
-        color: #475569;
+        opacity: 0.85;
     }
     div[data-testid="stMetricValue"] {
         font-size: 1.35rem;
         font-weight: 700;
-        color: #0f172a;
     }
     div.stFormSubmitButton > button {
         border-radius: 10px;
